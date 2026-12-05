@@ -26,6 +26,37 @@ test("키꾸 Android 메일에 앱 제목과 콘솔 링크를 붙인다", () => 
   assert.match(message, /보낸 사람: firebase-noreply@google\.com$/);
 });
 
+test("실제 Crashlytics 급증 메일 형식에서 이미지 줄과 꼬리말을 걷어 낸다", () => {
+  const message = formatCrashMessage({
+    subject: "2026-12-05 동안 발생 빈도가 높아진 안정성 문제 - Android io.github.teamentry.kiku",
+    from: "firebase-noreply@google.com",
+    text: [
+      "2026-12-05 동안 발생 빈도가 높아진 안정성 문제",
+      "[image: Firebase logo]",
+      "Firebase",
+      "키꾸•[image: Android]io.github.teamentry.kiku",
+      "발생 빈도가 높아진 문제급속도로 증가하고 있는 문제",
+      "io.github.teamentry.kiku.MainActivity.onCreate",
+      "<https://console.firebase.google.com/project/kiku/crashlytics/app/android:io.github.teamentry.kiku/issues/abc?time=7d>",
+      "java.lang.IllegalStateException - a.b",
+      "1.0.0 (3)장애 18건사용자 5명",
+      "Crashlytics 대시보드 보기",
+      "<https://console.firebase.google.com/project/kiku/crashlytics/app/android:io.github.teamentry.kiku/issues?time=7d>",
+      "",
+      "Firebase 프로젝트와 관련하여 중요한 서비스 정보를 알려드리기 위해 발송된",
+      "이메일입니다.",
+      "",
+      "알림 설정",
+      "<https://console.firebase.google.com/project/kiku/settings/alerts>",
+    ].join("\n"),
+  });
+  assert.match(message, /^\[키꾸 · Android\] 💥 Crashlytics 알림\n/);
+  assert.match(message, /\n키꾸•io\.github\.teamentry\.kiku\n/);
+  assert.match(message, /장애 18건사용자 5명/);
+  assert.doesNotMatch(message, /\[image:|발송된|알림 설정/);
+  assert.match(message, /\n콘솔: https:\/\/console\.firebase\.google\.com\/project\/kiku\/crashlytics\/app\/android:io\.github\.teamentry\.kiku\/issues\/abc\?time=7d\n/);
+});
+
 test("모르는 앱이나 Gmail 전달 확인 메일은 일반 제목으로 본문을 그대로 올린다", () => {
   const message = formatCrashMessage({
     subject: "(#123456789) Gmail 전달 확인",

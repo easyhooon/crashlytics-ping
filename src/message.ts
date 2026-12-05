@@ -32,12 +32,19 @@ export function formatCrashMessage(mail: CrashMail): string {
   return truncate(lines.join("\n"), DISCORD_MAX_LENGTH);
 }
 
-/** 링크만 있는 줄과 빈 줄 연속을 걷어 내 읽을 부분만 남긴다. */
+/** Crashlytics 메일 아래쪽 안내문. 이 줄부터는 알림과 상관없어 버린다. */
+const FOOTER_MARKERS = [
+  "Firebase 프로젝트와 관련하여",
+  "You received this",
+  "This email was sent",
+];
+
+/** 링크만 있는 줄, [image: …] 줄, 꼬리말, 빈 줄 연속을 걷어 내 읽을 부분만 남긴다. */
 function summarize(text: string): string {
-  return text
-    .replaceAll("\r\n", "\n")
-    .split("\n")
-    .map((line) => line.trimEnd())
+  const lines = text.replaceAll("\r\n", "\n").split("\n");
+  const footer = lines.findIndex((line) => FOOTER_MARKERS.some((marker) => line.includes(marker)));
+  return (footer === -1 ? lines : lines.slice(0, footer))
+    .map((line) => line.replace(/\[image: [^\]]*\]/g, "").trimEnd())
     .filter((line) => !/^\s*<?https?:\/\/\S+>?\s*$/.test(line))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -71,7 +78,7 @@ function truncate(text: string, max: number): string {
 
 /**
  * 보낸 사람(From 헤더) 허용 목록. 쉼표로 구분하고 "@도메인"은 그 도메인 전체를 뜻한다.
- * Crashlytics 메일과 Gmail 전달 확인 메일은 모두 @google.com에서 온다.
+ * Crashlytics 메일은 firebase-noreply@google.com, Gmail 전달 확인 메일은 forwarding-noreply@google.com에서 온다.
  */
 export const DEFAULT_ALLOWED_SENDERS = "@google.com";
 

@@ -41,7 +41,10 @@ Node.js 22 이상과 pnpm이 필요합니다. DNS를 Cloudflare가 관리하는 
 2. Cloudflare 대시보드 → 도메인 → **Email** → **Email Routing**을 켜고, **Routing rules**에서 사용자 지정 주소(예: `crash@도메인`)의 동작을 **Send to a Worker** → `crashlytics-ping`으로 정합니다.
 3. Firebase 콘솔 → 프로젝트 설정 → **알림**(또는 Crashlytics → 알림 설정)에서 받을 Crashlytics 메일 알림을 켭니다.
 4. Gmail → 설정 → **전달 및 POP/IMAP** → **전달 주소 추가**에 `crash@도메인`을 넣습니다. Gmail이 보내는 확인 메일도 이 Worker를 거쳐 Discord에 올라오므로 거기서 확인 코드를 보고 입력합니다.
-5. Gmail 필터를 만들어 Crashlytics 메일만 그 주소로 전달합니다. 예: 보낸사람 `firebase-noreply@google.com`, 제목 `Crashlytics` → **다음 주소로 전달**.
+5. Gmail 필터를 만들어 이 앱의 Crashlytics 메일만 그 주소로 전달합니다. `firebase-noreply@google.com`은 App Distribution 메일과 다른 Firebase 프로젝트의 알림도 보내므로 패키지명으로 좁힙니다.
+   - 보낸사람: `firebase-noreply@google.com`
+   - 포함하는 단어: `io.github.teamentry.kiku`
+   - 동작: **다음 주소로 전달** → `crash@도메인`
 
 ## 보안
 
