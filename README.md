@@ -1,15 +1,25 @@
 # Crashlytics Ping
 
-Firebase Crashlytics 알림 메일을 받아 Discord 채널에 올리는 Cloudflare Email Worker입니다.
+Firebase Crashlytics 알림 메일을 Gmail에서 찾아 Discord 채널에 올리는 Google Apps Script입니다.
 
-Firebase 콘솔의 Slack 연동은 `https://hooks.slack.com/` 주소만 받아서 Discord 웹훅을 넣을 수 없고, Cloud Functions로 알림을 받으려면 Blaze 요금제가 필요합니다. 이 Worker는 Crashlytics가 원래 보내는 **알림 메일**을 쓰므로 Spark(무료) 요금제 그대로 Discord로 받을 수 있습니다.
+Firebase 콘솔의 Slack 연동은 `https://hooks.slack.com/` 주소만 받아서 Discord 웹훅을 넣을 수 없고, Cloud Functions로 알림을 받으려면 Blaze 요금제가 필요합니다. 이 스크립트는 Crashlytics가 원래 보내는 **알림 메일**을 쓰므로 Spark(무료) 요금제 그대로, 도메인이나 서버 없이 Discord로 받을 수 있습니다.
 
 ```text
-Crashlytics ──메일──> Gmail ──필터 전달──> crash@도메인 (Cloudflare Email Routing)
-                                                  └──> crashlytics-ping Worker ──> Discord
+Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Script ──웹훅──> Discord
 ```
 
 스토어 사용자 리뷰 알림은 [App User Review Ping](https://github.com/easyhooon/app-user-review-ping)이 담당합니다.
+
+## 동작
+
+- 15분마다 Gmail을 다음 검색어로 찾습니다. `firebase-noreply@google.com`은 다른 앱 알림과 App Distribution 메일도 보내므로 키꾸 패키지명으로 좁히고, 본문에 패키지명이 실제로 있는 메일만 보냅니다.
+
+  ```text
+  from:firebase-noreply@google.com "io.github.teamentry.kiku" newer_than:2d -label:crashlytics-ping-sent
+  ```
+
+- 확인한 메일에는 Gmail 라벨 `crashlytics-ping/sent`를 붙이고 메시지 ID를 Script Properties에 기록해 다시 보내지 않습니다.
+- **첫 실행은 baseline**입니다. 그때 찾은 메일은 라벨만 붙이고 보내지 않으므로 예전 메일이 한꺼번에 올라오지 않습니다.
 
 ## 알림 모양
 
@@ -17,45 +27,38 @@ Crashlytics ──메일──> Gmail ──필터 전달──> crash@도메인
 [키꾸 · Android] 💥 Crashlytics 알림
 <메일 제목>
 
-<메일 본문 요약: 링크만 있는 줄은 걷어 냄, 1200자까지>
+<메일 본문 요약: [image: …] 줄, 링크만 있는 줄, 꼬리말은 걷어 냄, 1200자까지>
 
 콘솔: https://console.firebase.google.com/...
-보낸 사람: ...@google.com
+보낸 사람: firebase-noreply@google.com
 ```
 
-메일 제목이나 본문에 `src/message.ts`의 `apps` 표에 있는 패키지명이 보이면 `[앱 · 플랫폼]`을 붙이고, 없으면 `[Crashlytics]` 제목을 씁니다.
+전체는 Discord 제한인 2000자 안으로 자르고, `allowed_mentions: { parse: [] }`로 보내 본문에 `@everyone`이 있어도 아무도 멘션하지 않습니다.
 
 ## 설정
 
-Node.js 22 이상과 pnpm이 필요합니다. DNS를 Cloudflare가 관리하는 도메인이 있어야 Email Routing을 켤 수 있습니다.
-
-1. 배포하고 웹훅을 비밀값으로 넣습니다.
-
-   ```bash
-   pnpm install
-   pnpm check
-   npx wrangler deploy
-   npx wrangler secret put DISCORD_WEBHOOK_URL
-   ```
-
-2. Cloudflare 대시보드 → 도메인 → **Email** → **Email Routing**을 켜고, **Routing rules**에서 사용자 지정 주소(예: `crash@도메인`)의 동작을 **Send to a Worker** → `crashlytics-ping`으로 정합니다.
-3. Firebase 콘솔 → 프로젝트 설정 → **알림**(또는 Crashlytics → 알림 설정)에서 받을 Crashlytics 메일 알림을 켭니다.
-4. Gmail → 설정 → **전달 및 POP/IMAP** → **전달 주소 추가**에 `crash@도메인`을 넣습니다. Gmail이 보내는 확인 메일도 이 Worker를 거쳐 Discord에 올라오므로 거기서 확인 코드를 보고 입력합니다.
-5. Gmail 필터를 만들어 이 앱의 Crashlytics 메일만 그 주소로 전달합니다. `firebase-noreply@google.com`은 App Distribution 메일과 다른 Firebase 프로젝트의 알림도 보내므로 패키지명으로 좁힙니다.
-   - 보낸사람: `firebase-noreply@google.com`
-   - 포함하는 단어: `io.github.teamentry.kiku`
-   - 동작: **다음 주소로 전달** → `crash@도메인`
-
-## 보안
-
-- `ALLOWED_SENDERS`(기본 `@google.com`)에 맞지 않는 From 주소의 메일은 거절합니다. 쉼표로 여러 개를 적고, `@도메인`은 그 도메인 전체를 뜻합니다.
-- From 헤더는 위조할 수 있으므로 주소가 알려지면 Discord에 스팸이 올 수 있습니다. 그럴 때는 Email Routing 주소를 바꾸면 됩니다.
-- 메시지는 `allowed_mentions: { parse: [] }`로 보내 본문에 `@everyone`이 있어도 아무도 멘션하지 않습니다.
+1. **Firebase 콘솔**에서 키꾸 프로젝트의 Crashlytics 메일 알림이 켜져 있는지 확인합니다(프로젝트 설정 → **알림**, 또는 Crashlytics → 알림 설정). 메일이 Gmail로 와야 이 스크립트가 찾을 수 있습니다.
+2. Crashlytics 메일을 받는 Google 계정으로 [script.google.com](https://script.google.com)에서 **새 프로젝트**를 만들고, 기본 `Code.gs` 내용을 지운 뒤 이 레포의 [`apps-script/Code.gs`](apps-script/Code.gs)를 통째로 붙여 넣고 저장합니다.
+   - 프로젝트 설정(⚙️) → **"appsscript.json" 매니페스트 파일을 편집기에 표시**를 켜고 [`apps-script/appsscript.json`](apps-script/appsscript.json) 내용으로 바꾸면 시간대가 `Asia/Seoul`로 맞춰집니다(선택).
+   - [clasp](https://github.com/google/clasp)를 쓴다면 `apps-script/` 폴더에서 `clasp create --type standalone --rootDir .` 후 `clasp push`로 올려도 됩니다. `.clasp.json`은 커밋하지 않습니다.
+3. 프로젝트 설정(⚙️) → **스크립트 속성** → **속성 추가**에서 속성 이름 `DISCORD_WEBHOOK_URL`, 값에 Discord 웹훅 주소를 직접 넣고 저장합니다. 웹훅 주소는 코드나 레포에 넣지 않습니다.
+4. 편집기 위쪽 함수 목록에서 `setup`을 고르고 **실행**합니다.
+   - 처음 실행하면 권한 승인 창이 뜹니다. Gmail 읽기·라벨, 외부 요청(Discord), 트리거 관리 권한을 허용합니다. "Google에서 확인하지 않은 앱" 경고가 나오면 **고급** → **(안전하지 않음)으로 이동**을 누릅니다. 내가 만든 스크립트라 괜찮습니다.
+   - `setup`은 `checkCrashlyticsMail`을 15분마다 부르는 시간 트리거를 설치하고, 곧바로 한 번 실행해 baseline을 잡습니다. 실행 로그에 "첫 실행(baseline)"이 보이면 끝입니다.
+   - 트리거는 왼쪽 **트리거**(⏰) 메뉴에서 확인할 수 있습니다. `setup`을 다시 실행해도 트리거는 하나만 남습니다.
+5. (선택) `sendTestMessage`를 실행해 Discord에 테스트 메시지가 오는지 확인합니다.
 
 ## 문제가 생기면
 
-```bash
-npx wrangler tail
-```
+- 왼쪽 **실행**(☰) 메뉴에서 트리거 실행 기록과 로그를 봅니다. Discord 전송이 실패하면 실행이 오류로 끝나고, 그 메일은 다음 실행에서 다시 시도합니다.
+- 처음부터 다시 baseline을 잡으려면 `resetState`를 실행하고, Gmail에서 `crashlytics-ping/sent` 라벨을 지운 뒤 `checkCrashlyticsMail`을 실행합니다.
+- 다른 앱도 받으려면 `Code.gs`의 `PACKAGE_NAME`·`SEARCH_QUERY`와 `APPS` 표를 고칩니다.
 
-로 받은 메일과 전송 결과를 봅니다. Discord 전송이 실패하면 Worker가 오류를 던져 Email Routing 활동 로그에도 실패로 남습니다.
+## 개발
+
+메시지 포맷은 Node 테스트로 검증합니다. 테스트는 `apps-script/Code.gs`를 그대로 읽어 돌리므로 붙여 넣는 파일과 테스트하는 코드가 같습니다. Node.js 22 이상과 pnpm이 필요합니다.
+
+```bash
+pnpm install
+pnpm check
+```

@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { DISCORD_MAX_LENGTH, formatCrashMessage, isAllowedSender } from "../src/message.js";
+import vm from "node:vm";
+
+// Apps Script에 붙여 넣는 Code.gs를 그대로 읽어 메시지 포맷 함수를 검증한다.
+interface CrashMail {
+  subject: string;
+  from: string;
+  text?: string;
+  html?: string;
+}
+interface CodeGs {
+  formatCrashMessage(mail: CrashMail): string;
+  buildDiscordPayload(content: string): unknown;
+  isTargetMail(mail: CrashMail): boolean;
+  extractAddress(from: string): string;
+  SEARCH_QUERY: string;
+  DISCORD_MAX_LENGTH: number;
+}
+const gs = vm.createContext({}) as unknown as CodeGs;
+vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), gs as unknown as vm.Context);
+const { formatCrashMessage, DISCORD_MAX_LENGTH } = gs;
 
 test("키꾸 Android 메일에 앱 제목과 콘솔 링크를 붙인다", () => {
   const message = formatCrashMessage({
@@ -57,7 +77,7 @@ test("실제 Crashlytics 급증 메일 형식에서 이미지 줄과 꼬리말�
   assert.match(message, /\n콘솔: https:\/\/console\.firebase\.google\.com\/project\/kiku\/crashlytics\/app\/android:io\.github\.teamentry\.kiku\/issues\/abc\?time=7d\n/);
 });
 
-test("모르는 앱이나 Gmail 전달 확인 메일은 일반 제목으로 본문을 그대로 올린다", () => {
+test("모르는 앱 메일은 일반 제목으로 본문을 그대로 올린다", () => {
   const message = formatCrashMessage({
     subject: "(#123456789) Gmail 전달 확인",
     from: "forwarding-noreply@google.com",
@@ -84,11 +104,28 @@ test("긴 본문은 Discord 길이 제한 안으로 자른다", () => {
   assert.match(message, /… \(이하 생략\)/);
 });
 
-test("허용 목록에 있는 보낸 사람만 받는다", () => {
-  assert.equal(isAllowedSender("firebase-noreply@google.com"), true);
-  assert.equal(isAllowedSender("Firebase-NoReply@Google.com"), true);
-  assert.equal(isAllowedSender("evil@notgoogle.com"), false);
-  assert.equal(isAllowedSender(""), false);
-  assert.equal(isAllowedSender("me@example.com", "me@example.com, @google.com"), true);
-  assert.equal(isAllowedSender("you@example.com", "me@example.com"), false);
+test("Discord 페이로드는 아무도 멘션하지 않는다", () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(gs.buildDiscordPayload("@everyone"))), {
+    content: "@everyone",
+    allowed_mentions: { parse: [] },
+  });
+});
+
+test("키꾸 패키지명이 있는 메일만 보낼 대상으로 본다", () => {
+  const from = "firebase-noreply@google.com";
+  assert.equal(gs.isTargetMail({ subject: "문제 - Android io.github.teamentry.kiku", from }), true);
+  assert.equal(gs.isTargetMail({ subject: "x", from, html: "<a>io.github.teamentry.kiku</a>" }), true);
+  assert.equal(gs.isTargetMail({ subject: "문제 - Android com.mediplussolution.app", from, text: "..." }), false);
+});
+
+test("From 헤더에서 주소만 뽑는다", () => {
+  assert.equal(gs.extractAddress("Firebase <firebase-noreply@google.com>"), "firebase-noreply@google.com");
+  assert.equal(gs.extractAddress("firebase-noreply@google.com"), "firebase-noreply@google.com");
+});
+
+test("검색어는 키꾸 메일만, 보낸 라벨을 빼고 찾는다", () => {
+  assert.equal(
+    gs.SEARCH_QUERY,
+    'from:firebase-noreply@google.com "io.github.teamentry.kiku" newer_than:2d -label:crashlytics-ping-sent',
+  );
 });

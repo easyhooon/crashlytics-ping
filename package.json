@@ -2,7 +2,7 @@
   "name": "crashlytics-ping",
   "version": "0.1.0",
   "private": true,
-  "description": "Firebase Crashlytics 알림 메일을 받아 Discord로 보내는 Cloudflare Email Worker",
+  "description": "Firebase Crashlytics 알림 메일을 Gmail에서 찾아 Discord로 보내는 Google Apps Script",
   "type": "module",
   "packageManager": "pnpm@10.13.1",
   "engines": {
@@ -11,17 +11,11 @@
   "scripts": {
     "check": "pnpm typecheck && pnpm test",
     "test": "node --import tsx --test test/*.test.ts",
-    "typecheck": "tsc --noEmit",
-    "deploy": "wrangler deploy"
-  },
-  "dependencies": {
-    "postal-mime": "^4.2.1"
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260702.1",
     "@types/node": "^24.3.0",
     "tsx": "^4.20.5",
-    "typescript": "^5.9.2",
-    "wrangler": "4.149.0"
+    "typescript": "^5.9.2"
   }
 }
