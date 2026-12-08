@@ -1,23 +1,24 @@
 // Firebase Crashlytics 알림 메일 → Discord (Google Apps Script).
 // Gmail에서 APPS 표에 있는 앱(키꾸, ILoveMyTaste, RemoteScreen)의 Crashlytics 메일을 찾아
 // Discord 웹훅으로 보낸다. 15분 시간 트리거로 돈다.
-// Script Properties: DISCORD_WEBHOOK_URL(사용자가 직접 넣음). 나머지 키는 스크립트가 관리한다.
+// Script Properties: 앱별 웹훅 DISCORD_WEBHOOK_URL_KIKU, DISCORD_WEBHOOK_URL_ILOVEMYTASTE,
+// DISCORD_WEBHOOK_URL_REMOTESCREEN(사용자가 직접 넣음). 나머지 키는 스크립트가 관리한다.
 //
 // 이 파일은 그대로 Apps Script 편집기에 붙여 넣는다. 아래 "메시지 포맷" 부분은 Node 테스트
 // (test/message.test.ts)가 이 파일을 vm으로 읽어 검증하므로 Apps Script API를 쓰지 않는다.
 
 /**
- * 보낼 앱: [패키지명 또는 번들 ID, 앱 이름, 기본 플랫폼].
+ * 보낼 앱: [패키지명 또는 번들 ID, 앱 이름, 기본 플랫폼, 웹훅 Script Properties 키].
  * 메일 제목·본문에 ID가 있으면 보내고 제목에 [앱 · 플랫폼]을 붙인다. 플랫폼은 메일 제목에서
  * 먼저 찾고(Android와 iOS가 같은 ID를 쓰는 앱이 있어서), 없으면 기본 플랫폼을 쓴다.
- * 한 ID가 다른 ID를 포함하면 긴 쪽을 먼저 둔다.
+ * 한 ID가 다른 ID를 포함하면 긴 쪽을 먼저 둔다. 같은 앱의 ID들은 같은 웹훅 키를 쓴다.
  */
 var APPS = [
-  ["io.github.teamentry.kiku", "키꾸", "Android"],
-  ["io.github.teamentry.musicstatics", "ILoveMyTaste", ""],
-  ["com.sharing.screen.android", "RemoteScreen", "Android"],
-  ["com.sharing.screen.app", "RemoteScreen", "iOS"],
-  ["com.sharing.screen.mac", "RemoteScreen", "macOS"],
+  ["io.github.teamentry.kiku", "키꾸", "Android", "DISCORD_WEBHOOK_URL_KIKU"],
+  ["io.github.teamentry.musicstatics", "ILoveMyTaste", "", "DISCORD_WEBHOOK_URL_ILOVEMYTASTE"],
+  ["com.sharing.screen.android", "RemoteScreen", "Android", "DISCORD_WEBHOOK_URL_REMOTESCREEN"],
+  ["com.sharing.screen.app", "RemoteScreen", "iOS", "DISCORD_WEBHOOK_URL_REMOTESCREEN"],
+  ["com.sharing.screen.mac", "RemoteScreen", "macOS", "DISCORD_WEBHOOK_URL_REMOTESCREEN"],
 ];
 /** Gmail 라벨 이름. 검색어에서는 "/"가 "-"로 바뀐다. */
 var SENT_LABEL = "crashlytics-ping/sent";
@@ -30,8 +31,7 @@ var SEARCH_QUERY =
 var TRIGGER_HANDLER = "checkCrashlyticsMail";
 var TRIGGER_MINUTES = 15;
 
-// Script Properties 키
-var PROP_WEBHOOK = "DISCORD_WEBHOOK_URL";
+// Script Properties 키 (앱별 웹훅 키는 APPS 표에 있다)
 var PROP_BASELINE = "BASELINE_DONE_AT";
 var PROP_SENT_IDS = "SENT_MESSAGE_IDS";
 /** 보낸 메시지 ID를 이만큼만 기억한다(Script Properties 값 9KB 제한). */
@@ -55,10 +55,8 @@ function setup() {
 /** 시간 트리거가 부르는 함수. 새 Crashlytics 메일을 Discord로 보낸다. */
 function checkCrashlyticsMail() {
   var props = PropertiesService.getScriptProperties();
-  var webhook = (props.getProperty(PROP_WEBHOOK) || "").trim();
-  if (!webhook) {
-    throw new Error("Script Properties에 " + PROP_WEBHOOK + "를 넣어 주세요.");
-  }
+  // 웹훅이 하나라도 빠졌으면 아무것도 하지 않는다. 메일에 라벨만 붙고 알림이 사라지지 않게.
+  var webhooks = readWebhooks(props);
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30 * 1000)) {
@@ -93,7 +91,7 @@ function checkCrashlyticsMail() {
       };
       // 같은 보낸 사람이 다른 앱 알림도 보내므로 APPS의 ID가 실제로 있는 메일만 보낸다.
       if (!baseline && isTargetMail(mail)) {
-        postToDiscord(webhook, formatCrashMessage(mail));
+        postToDiscord(webhooks[findMailApp(mail)[3]], formatCrashMessage(mail));
         sent++;
         Utilities.sleep(500);
       }
@@ -116,16 +114,32 @@ function checkCrashlyticsMail() {
   }
 }
 
-/** 웹훅이 잘 들어갔는지 확인할 때 편집기에서 실행한다. */
+/** 웹훅이 잘 들어갔는지 확인할 때 편집기에서 실행한다. 앱마다 자기 웹훅으로 한 통씩 보낸다. */
 function sendTestMessage() {
-  var webhook = (PropertiesService.getScriptProperties().getProperty(PROP_WEBHOOK) || "").trim();
-  if (!webhook) throw new Error("Script Properties에 " + PROP_WEBHOOK + "를 넣어 주세요.");
-  var names = APPS.map(function (app) {
-    return app[1];
-  }).filter(function (name, i, all) {
-    return all.indexOf(name) === i;
+  var webhooks = readWebhooks(PropertiesService.getScriptProperties());
+  webhookKeys().forEach(function (key) {
+    var names = APPS.filter(function (app) {
+      return app[3] === key;
+    }).map(function (app) {
+      return app[1];
+    });
+    postToDiscord(webhooks[key], "[crashlytics-ping] 테스트 메시지입니다. 이 채널로 오는 앱: " + unique(names).join(", "));
   });
-  postToDiscord(webhook, "[crashlytics-ping] 테스트 메시지입니다. 대상 앱: " + names.join(", "));
+}
+
+/** APPS의 웹훅 키마다 Script Properties 값을 읽는다. 빠진 키가 있으면 모두 알려 주고 멈춘다. */
+function readWebhooks(props) {
+  var webhooks = {};
+  var missing = [];
+  webhookKeys().forEach(function (key) {
+    var value = (props.getProperty(key) || "").trim();
+    if (value) webhooks[key] = value;
+    else missing.push(key);
+  });
+  if (missing.length) {
+    throw new Error("Script Properties에 " + missing.join(", ") + "를 넣어 주세요.");
+  }
+  return webhooks;
 }
 
 /** 처음부터 다시 baseline을 잡고 싶을 때 실행한다. 라벨은 Gmail에서 직접 지운다. */
@@ -195,7 +209,27 @@ function buildDiscordPayload(content) {
 
 /** APPS의 ID가 제목·본문·HTML 중 한 곳에라도 있는 메일만 보낸다. */
 function isTargetMail(mail) {
-  return !!findApp(mail.subject + "\n" + (mail.text || "") + "\n" + (mail.html || ""));
+  return !!findMailApp(mail);
+}
+
+/** APPS에 나오는 웹훅 키 목록(중복 없음). */
+function webhookKeys() {
+  return unique(
+    APPS.map(function (app) {
+      return app[3];
+    })
+  );
+}
+
+function unique(values) {
+  return values.filter(function (value, i, all) {
+    return all.indexOf(value) === i;
+  });
+}
+
+/** 메일이 어느 앱의 것인지. isTargetMail과 같은 범위(제목·본문·HTML)에서 찾는다. */
+function findMailApp(mail) {
+  return findApp(mail.subject + "\n" + (mail.text || "") + "\n" + (mail.html || ""));
 }
 
 function findApp(text) {

@@ -14,6 +14,9 @@ interface CodeGs {
   formatCrashMessage(mail: CrashMail): string;
   buildDiscordPayload(content: string): unknown;
   isTargetMail(mail: CrashMail): boolean;
+  findMailApp(mail: CrashMail): [string, string, string, string] | null;
+  webhookKeys(): string[];
+  readWebhooks(props: { getProperty(key: string): string | null }): Record<string, string>;
   extractAddress(from: string): string;
   SEARCH_QUERY: string;
   DISCORD_MAX_LENGTH: number;
@@ -156,4 +159,35 @@ test("플랫폼이 제목에 없으면 앱의 기본 플랫폼을 쓴다", () =>
     text: "com.sharing.screen.mac",
   });
   assert.match(message, /^\[RemoteScreen · macOS\] 💥 Crashlytics 알림\n/);
+});
+
+test("앱마다 자기 웹훅 키로 보낸다", () => {
+  const from = "firebase-noreply@google.com";
+  const key = (mail: CrashMail) => gs.findMailApp(mail)?.[3];
+  assert.equal(key({ subject: "문제 - Android io.github.teamentry.kiku", from }), "DISCORD_WEBHOOK_URL_KIKU");
+  assert.equal(key({ subject: "x", from, html: "io.github.teamentry.musicstatics" }), "DISCORD_WEBHOOK_URL_ILOVEMYTASTE");
+  assert.equal(key({ subject: "문제 - macOS com.sharing.screen.mac", from }), "DISCORD_WEBHOOK_URL_REMOTESCREEN");
+  assert.equal(key({ subject: "x", from, text: "com.sharing.screen.app" }), "DISCORD_WEBHOOK_URL_REMOTESCREEN");
+  assert.deepEqual([...gs.webhookKeys()], [
+    "DISCORD_WEBHOOK_URL_KIKU",
+    "DISCORD_WEBHOOK_URL_ILOVEMYTASTE",
+    "DISCORD_WEBHOOK_URL_REMOTESCREEN",
+  ]);
+});
+
+test("웹훅 키가 빠지면 빠진 키를 모두 알리고 멈춘다", () => {
+  const props = (values: Record<string, string>) => ({ getProperty: (k: string) => values[k] ?? null });
+  assert.throws(
+    () => gs.readWebhooks(props({ DISCORD_WEBHOOK_URL_KIKU: "https://example.invalid/a", DISCORD_WEBHOOK_URL_ILOVEMYTASTE: "  " })),
+    /DISCORD_WEBHOOK_URL_ILOVEMYTASTE, DISCORD_WEBHOOK_URL_REMOTESCREEN/,
+  );
+  const webhooks = gs.readWebhooks(
+    props({
+      DISCORD_WEBHOOK_URL_KIKU: " https://example.invalid/a ",
+      DISCORD_WEBHOOK_URL_ILOVEMYTASTE: "https://example.invalid/b",
+      DISCORD_WEBHOOK_URL_REMOTESCREEN: "https://example.invalid/c",
+    }),
+  );
+  assert.equal(webhooks.DISCORD_WEBHOOK_URL_KIKU, "https://example.invalid/a");
+  assert.equal(webhooks.DISCORD_WEBHOOK_URL_REMOTESCREEN, "https://example.invalid/c");
 });

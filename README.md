@@ -49,18 +49,24 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
 2. Crashlytics 메일을 받는 Google 계정으로 [script.google.com](https://script.google.com)에서 **새 프로젝트**를 만들고, 기본 `Code.gs` 내용을 지운 뒤 이 레포의 [`apps-script/Code.gs`](apps-script/Code.gs)를 통째로 붙여 넣고 저장합니다.
    - 프로젝트 설정(⚙️) → **"appsscript.json" 매니페스트 파일을 편집기에 표시**를 켜고 [`apps-script/appsscript.json`](apps-script/appsscript.json) 내용으로 바꾸면 시간대가 `Asia/Seoul`로 맞춰집니다(선택).
    - [clasp](https://github.com/google/clasp)를 쓴다면 `apps-script/` 폴더에서 `clasp create --type standalone --rootDir .` 후 `clasp push`로 올려도 됩니다. `.clasp.json`은 커밋하지 않습니다.
-3. 프로젝트 설정(⚙️) → **스크립트 속성** → **속성 추가**에서 속성 이름 `DISCORD_WEBHOOK_URL`, 값에 Discord 웹훅 주소를 직접 넣고 저장합니다. 웹훅 주소는 코드나 레포에 넣지 않습니다.
+3. 프로젝트 설정(⚙️) → **스크립트 속성** → **속성 추가**에서 앱별 웹훅 주소를 직접 넣고 저장합니다. 웹훅 주소는 코드나 레포에 넣지 않습니다. 하나라도 비어 있으면 스크립트는 아무것도 보내지 않고 빠진 키를 알리며 멈춥니다.
+
+   | 속성 이름 | 보내는 앱 |
+   |---|---|
+   | `DISCORD_WEBHOOK_URL_KIKU` | 키꾸 |
+   | `DISCORD_WEBHOOK_URL_ILOVEMYTASTE` | ILoveMyTaste |
+   | `DISCORD_WEBHOOK_URL_REMOTESCREEN` | RemoteScreen(Android·iOS·macOS) |
 4. 편집기 위쪽 함수 목록에서 `setup`을 고르고 **실행**합니다.
    - 처음 실행하면 권한 승인 창이 뜹니다. Gmail 읽기·라벨, 외부 요청(Discord), 트리거 관리 권한을 허용합니다. "Google에서 확인하지 않은 앱" 경고가 나오면 **고급** → **(안전하지 않음)으로 이동**을 누릅니다. 내가 만든 스크립트라 괜찮습니다.
    - `setup`은 `checkCrashlyticsMail`을 15분마다 부르는 시간 트리거를 설치하고, 곧바로 한 번 실행해 baseline을 잡습니다. 실행 로그에 "첫 실행(baseline)"이 보이면 끝입니다.
    - 트리거는 왼쪽 **트리거**(⏰) 메뉴에서 확인할 수 있습니다. `setup`을 다시 실행해도 트리거는 하나만 남습니다.
-5. (선택) `sendTestMessage`를 실행해 Discord에 테스트 메시지가 오는지 확인합니다.
+5. (선택) `sendTestMessage`를 실행해 앱별 채널마다 테스트 메시지가 한 통씩 오는지 확인합니다.
 
 ## 문제가 생기면
 
 - 왼쪽 **실행**(☰) 메뉴에서 트리거 실행 기록과 로그를 봅니다. Discord 전송이 실패하면 실행이 오류로 끝나고, 그 메일은 다음 실행에서 다시 시도합니다.
 - 처음부터 다시 baseline을 잡으려면 `resetState`를 실행하고, Gmail에서 `crashlytics-ping/sent` 라벨을 지운 뒤 `checkCrashlyticsMail`을 실행합니다.
-- 다른 앱도 받으려면 `Code.gs`의 `APPS` 표에 한 줄 더합니다. 검색어는 표에서 만들어집니다.
+- 다른 앱도 받으려면 `Code.gs`의 `APPS` 표에 한 줄 더하고, 넷째 칸의 웹훅 키를 스크립트 속성에 넣습니다. 검색어는 표에서 만들어집니다.
 
 ## 개발
 
