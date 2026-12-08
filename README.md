@@ -12,10 +12,18 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
 
 ## 동작
 
-- 15분마다 Gmail을 다음 검색어로 찾습니다. `firebase-noreply@google.com`은 다른 앱 알림과 App Distribution 메일도 보내므로 키꾸 패키지명으로 좁히고, 본문에 패키지명이 실제로 있는 메일만 보냅니다.
+- 대상 앱은 `Code.gs`의 `APPS` 표에 있습니다.
+
+  | 앱 | 패키지명 / 번들 ID | 플랫폼 |
+  |---|---|---|
+  | 키꾸 | `io.github.teamentry.kiku` | Android |
+  | ILoveMyTaste | `io.github.teamentry.musicstatics` | Android, iOS (메일 제목에서 읽음) |
+  | RemoteScreen | `com.sharing.screen.android` / `com.sharing.screen.app` / `com.sharing.screen.mac` | Android / iOS / macOS |
+
+- 15분마다 Gmail을 다음 검색어로 찾습니다. `firebase-noreply@google.com`은 다른 앱 알림과 App Distribution 메일도 보내므로 `APPS`의 ID로 좁히고, 본문에 ID가 실제로 있는 메일만 보냅니다.
 
   ```text
-  from:firebase-noreply@google.com "io.github.teamentry.kiku" newer_than:2d -label:crashlytics-ping-sent
+  from:firebase-noreply@google.com ("io.github.teamentry.kiku" OR "io.github.teamentry.musicstatics" OR "com.sharing.screen.android" OR "com.sharing.screen.app" OR "com.sharing.screen.mac") newer_than:2d -label:crashlytics-ping-sent
   ```
 
 - 확인한 메일에는 Gmail 라벨 `crashlytics-ping/sent`를 붙이고 메시지 ID를 Script Properties에 기록해 다시 보내지 않습니다.
@@ -24,7 +32,7 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
 ## 알림 모양
 
 ```text
-[키꾸 · Android] 💥 Crashlytics 알림
+[앱 · 플랫폼] 💥 Crashlytics 알림
 <메일 제목>
 
 <메일 본문 요약: [image: …] 줄, 링크만 있는 줄, 꼬리말은 걷어 냄, 1200자까지>
@@ -37,7 +45,7 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
 
 ## 설정
 
-1. **Firebase 콘솔**에서 키꾸 프로젝트의 Crashlytics 메일 알림이 켜져 있는지 확인합니다(프로젝트 설정 → **알림**, 또는 Crashlytics → 알림 설정). 메일이 Gmail로 와야 이 스크립트가 찾을 수 있습니다.
+1. **Firebase 콘솔**에서 각 앱 프로젝트의 Crashlytics 메일 알림이 켜져 있는지 확인합니다(프로젝트 설정 → **알림**, 또는 Crashlytics → 알림 설정). 메일이 Gmail로 와야 이 스크립트가 찾을 수 있습니다.
 2. Crashlytics 메일을 받는 Google 계정으로 [script.google.com](https://script.google.com)에서 **새 프로젝트**를 만들고, 기본 `Code.gs` 내용을 지운 뒤 이 레포의 [`apps-script/Code.gs`](apps-script/Code.gs)를 통째로 붙여 넣고 저장합니다.
    - 프로젝트 설정(⚙️) → **"appsscript.json" 매니페스트 파일을 편집기에 표시**를 켜고 [`apps-script/appsscript.json`](apps-script/appsscript.json) 내용으로 바꾸면 시간대가 `Asia/Seoul`로 맞춰집니다(선택).
    - [clasp](https://github.com/google/clasp)를 쓴다면 `apps-script/` 폴더에서 `clasp create --type standalone --rootDir .` 후 `clasp push`로 올려도 됩니다. `.clasp.json`은 커밋하지 않습니다.
@@ -52,7 +60,7 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
 
 - 왼쪽 **실행**(☰) 메뉴에서 트리거 실행 기록과 로그를 봅니다. Discord 전송이 실패하면 실행이 오류로 끝나고, 그 메일은 다음 실행에서 다시 시도합니다.
 - 처음부터 다시 baseline을 잡으려면 `resetState`를 실행하고, Gmail에서 `crashlytics-ping/sent` 라벨을 지운 뒤 `checkCrashlyticsMail`을 실행합니다.
-- 다른 앱도 받으려면 `Code.gs`의 `PACKAGE_NAME`·`SEARCH_QUERY`와 `APPS` 표를 고칩니다.
+- 다른 앱도 받으려면 `Code.gs`의 `APPS` 표에 한 줄 더합니다. 검색어는 표에서 만들어집니다.
 
 ## 개발
 

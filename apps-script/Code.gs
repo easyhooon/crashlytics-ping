@@ -1,15 +1,32 @@
 // Firebase Crashlytics 알림 메일 → Discord (Google Apps Script).
-// Gmail에서 키꾸 Android Crashlytics 메일을 찾아 Discord 웹훅으로 보낸다. 15분 시간 트리거로 돈다.
+// Gmail에서 APPS 표에 있는 앱(키꾸, ILoveMyTaste, RemoteScreen)의 Crashlytics 메일을 찾아
+// Discord 웹훅으로 보낸다. 15분 시간 트리거로 돈다.
 // Script Properties: DISCORD_WEBHOOK_URL(사용자가 직접 넣음). 나머지 키는 스크립트가 관리한다.
 //
 // 이 파일은 그대로 Apps Script 편집기에 붙여 넣는다. 아래 "메시지 포맷" 부분은 Node 테스트
 // (test/message.test.ts)가 이 파일을 vm으로 읽어 검증하므로 Apps Script API를 쓰지 않는다.
 
-var PACKAGE_NAME = "io.github.teamentry.kiku";
+/**
+ * 보낼 앱: [패키지명 또는 번들 ID, 앱 이름, 기본 플랫폼].
+ * 메일 제목·본문에 ID가 있으면 보내고 제목에 [앱 · 플랫폼]을 붙인다. 플랫폼은 메일 제목에서
+ * 먼저 찾고(Android와 iOS가 같은 ID를 쓰는 앱이 있어서), 없으면 기본 플랫폼을 쓴다.
+ * 한 ID가 다른 ID를 포함하면 긴 쪽을 먼저 둔다.
+ */
+var APPS = [
+  ["io.github.teamentry.kiku", "키꾸", "Android"],
+  ["io.github.teamentry.musicstatics", "ILoveMyTaste", ""],
+  ["com.sharing.screen.android", "RemoteScreen", "Android"],
+  ["com.sharing.screen.app", "RemoteScreen", "iOS"],
+  ["com.sharing.screen.mac", "RemoteScreen", "macOS"],
+];
 /** Gmail 라벨 이름. 검색어에서는 "/"가 "-"로 바뀐다. */
 var SENT_LABEL = "crashlytics-ping/sent";
 var SEARCH_QUERY =
-  'from:firebase-noreply@google.com "' + PACKAGE_NAME + '" newer_than:2d -label:crashlytics-ping-sent';
+  "from:firebase-noreply@google.com (" +
+  APPS.map(function (app) {
+    return '"' + app[0] + '"';
+  }).join(" OR ") +
+  ") newer_than:2d -label:crashlytics-ping-sent";
 var TRIGGER_HANDLER = "checkCrashlyticsMail";
 var TRIGGER_MINUTES = 15;
 
@@ -74,7 +91,7 @@ function checkCrashlyticsMail() {
         text: message.getPlainBody(),
         html: message.getBody(),
       };
-      // 같은 보낸 사람이 다른 앱 알림도 보내므로 패키지명이 실제로 있는 메일만 보낸다.
+      // 같은 보낸 사람이 다른 앱 알림도 보내므로 APPS의 ID가 실제로 있는 메일만 보낸다.
       if (!baseline && isTargetMail(mail)) {
         postToDiscord(webhook, formatCrashMessage(mail));
         sent++;
@@ -103,7 +120,12 @@ function checkCrashlyticsMail() {
 function sendTestMessage() {
   var webhook = (PropertiesService.getScriptProperties().getProperty(PROP_WEBHOOK) || "").trim();
   if (!webhook) throw new Error("Script Properties에 " + PROP_WEBHOOK + "를 넣어 주세요.");
-  postToDiscord(webhook, "[키꾸 · Android] crashlytics-ping 테스트 메시지입니다.");
+  var names = APPS.map(function (app) {
+    return app[1];
+  }).filter(function (name, i, all) {
+    return all.indexOf(name) === i;
+  });
+  postToDiscord(webhook, "[crashlytics-ping] 테스트 메시지입니다. 대상 앱: " + names.join(", "));
 }
 
 /** 처음부터 다시 baseline을 잡고 싶을 때 실행한다. 라벨은 Gmail에서 직접 지운다. */
@@ -138,12 +160,6 @@ function rememberId(ids, id) {
 
 // ───────────────────────── 메시지 포맷 (Node 테스트 대상) ─────────────────────────
 
-/** 패키지명이 메일 제목이나 본문에 있으면 제목에 [앱 · 플랫폼]을 붙인다. */
-var APPS = [
-  ["io.github.teamentry.kiku", "키꾸", "Android"],
-  ["com.sharing.screen.android", "RemoteScreen", "Android"],
-];
-
 /** Discord는 2000자를 넘는 메시지를 400으로 거절한다. */
 var DISCORD_MAX_LENGTH = 2000;
 var BODY_MAX_LENGTH = 1200;
@@ -155,10 +171,11 @@ var FOOTER_MARKERS = ["Firebase 프로젝트와 관련하여", "You received thi
 function formatCrashMessage(mail) {
   var body = mail.text && mail.text.trim() ? mail.text : htmlToText(mail.html || "");
   var haystack = mail.subject + "\n" + body;
-  var app = APPS.find(function (entry) {
-    return haystack.indexOf(entry[0]) !== -1;
-  });
-  var title = app ? "[" + app[1] + " · " + app[2] + "] 💥 Crashlytics 알림" : "[Crashlytics] 💥 알림 메일";
+  var app = findApp(haystack);
+  var platform = app ? detectPlatform(mail.subject) || app[2] : "";
+  var title = app
+    ? "[" + app[1] + (platform ? " · " + platform : "") + "] 💥 Crashlytics 알림"
+    : "[Crashlytics] 💥 알림 메일";
   // HTML 메일은 링크가 href에만 있으므로 태그를 걷기 전 원문에서도 찾는다.
   var urlMatch = (haystack + "\n" + (mail.html || "")).match(
     /https:\/\/console\.firebase\.google\.com\/[^\s"'<>)\]]+/
@@ -176,9 +193,23 @@ function buildDiscordPayload(content) {
   return { content: content, allowed_mentions: { parse: [] } };
 }
 
-/** 키꾸 패키지명이 제목·본문·HTML 중 한 곳에라도 있는 메일만 보낸다. */
+/** APPS의 ID가 제목·본문·HTML 중 한 곳에라도 있는 메일만 보낸다. */
 function isTargetMail(mail) {
-  return (mail.subject + "\n" + (mail.text || "") + "\n" + (mail.html || "")).indexOf(PACKAGE_NAME) !== -1;
+  return !!findApp(mail.subject + "\n" + (mail.text || "") + "\n" + (mail.html || ""));
+}
+
+function findApp(text) {
+  return (
+    APPS.find(function (entry) {
+      return text.indexOf(entry[0]) !== -1;
+    }) || null
+  );
+}
+
+/** Crashlytics 메일 제목은 "... - Android io.github..."나 "... - iOS ..." 꼴이다. */
+function detectPlatform(subject) {
+  var match = (subject || "").match(/\b(Android|iOS|iPadOS|macOS|tvOS|watchOS)\b/);
+  return match ? match[1] : "";
 }
 
 /** "Firebase <firebase-noreply@google.com>" → "firebase-noreply@google.com" */

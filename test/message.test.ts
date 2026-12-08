@@ -111,9 +111,12 @@ test("Discord 페이로드는 아무도 멘션하지 않는다", () => {
   });
 });
 
-test("키꾸 패키지명이 있는 메일만 보낼 대상으로 본다", () => {
+test("APPS의 ID가 있는 메일만 보낼 대상으로 본다", () => {
   const from = "firebase-noreply@google.com";
   assert.equal(gs.isTargetMail({ subject: "문제 - Android io.github.teamentry.kiku", from }), true);
+  assert.equal(gs.isTargetMail({ subject: "문제 - Android io.github.teamentry.musicstatics", from }), true);
+  assert.equal(gs.isTargetMail({ subject: "문제 - iOS com.sharing.screen.app", from }), true);
+  assert.equal(gs.isTargetMail({ subject: "x", from, text: "com.sharing.screen.android" }), true);
   assert.equal(gs.isTargetMail({ subject: "x", from, html: "<a>io.github.teamentry.kiku</a>" }), true);
   assert.equal(gs.isTargetMail({ subject: "문제 - Android com.mediplussolution.app", from, text: "..." }), false);
 });
@@ -123,9 +126,34 @@ test("From 헤더에서 주소만 뽑는다", () => {
   assert.equal(gs.extractAddress("firebase-noreply@google.com"), "firebase-noreply@google.com");
 });
 
-test("검색어는 키꾸 메일만, 보낸 라벨을 빼고 찾는다", () => {
+test("검색어는 APPS의 앱 메일만, 보낸 라벨을 빼고 찾는다", () => {
   assert.equal(
     gs.SEARCH_QUERY,
-    'from:firebase-noreply@google.com "io.github.teamentry.kiku" newer_than:2d -label:crashlytics-ping-sent',
+    'from:firebase-noreply@google.com ("io.github.teamentry.kiku" OR "io.github.teamentry.musicstatics" OR ' +
+      '"com.sharing.screen.android" OR "com.sharing.screen.app" OR "com.sharing.screen.mac") ' +
+      "newer_than:2d -label:crashlytics-ping-sent",
   );
+});
+
+test("같은 ID를 쓰는 앱은 메일 제목에서 플랫폼을 읽는다", () => {
+  const from = "firebase-noreply@google.com";
+  const android = formatCrashMessage({
+    subject: "2026-12-08 동안 발생 빈도가 높아진 안정성 문제 - Android io.github.teamentry.musicstatics",
+    from,
+    text: "x",
+  });
+  assert.match(android, /^\[ILoveMyTaste · Android\] 💥 Crashlytics 알림\n/);
+  const ios = formatCrashMessage({ subject: "새로운 치명적 문제 - iOS io.github.teamentry.musicstatics", from, text: "x" });
+  assert.match(ios, /^\[ILoveMyTaste · iOS\] 💥 Crashlytics 알림\n/);
+  const unknown = formatCrashMessage({ subject: "알림", from, text: "io.github.teamentry.musicstatics" });
+  assert.match(unknown, /^\[ILoveMyTaste\] 💥 Crashlytics 알림\n/);
+});
+
+test("플랫폼이 제목에 없으면 앱의 기본 플랫폼을 쓴다", () => {
+  const message = formatCrashMessage({
+    subject: "알림",
+    from: "firebase-noreply@google.com",
+    text: "com.sharing.screen.mac",
+  });
+  assert.match(message, /^\[RemoteScreen · macOS\] 💥 Crashlytics 알림\n/);
 });
