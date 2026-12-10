@@ -9,6 +9,7 @@ interface CrashMail {
   from: string;
   text?: string;
   html?: string;
+  receivedAt?: string;
 }
 interface CodeGs {
   formatCrashMessage(mail: CrashMail): string;
@@ -18,6 +19,7 @@ interface CodeGs {
   webhookKeys(): string[];
   readWebhooks(props: { getProperty(key: string): string | null }): Record<string, string>;
   extractAddress(from: string): string;
+  postToDiscord(webhook: string, content: string): void;
   SEARCH_QUERY: string;
   DISCORD_MAX_LENGTH: number;
 }
@@ -129,13 +131,39 @@ test("From 헤더에서 주소만 뽑는다", () => {
   assert.equal(gs.extractAddress("firebase-noreply@google.com"), "firebase-noreply@google.com");
 });
 
-test("검색어는 APPS의 앱 메일만, 보낸 라벨을 빼고 찾는다", () => {
+test("검색어는 APPS의 앱 메일만 7일치 찾고, 라벨로 스레드를 빼지 않는다", () => {
   assert.equal(
     gs.SEARCH_QUERY,
     'from:firebase-noreply@google.com ("io.github.teamentry.kiku" OR "io.github.teamentry.musicstatics" OR ' +
       '"com.sharing.screen.android" OR "com.sharing.screen.app" OR "com.sharing.screen.mac") ' +
-      "newer_than:2d -label:crashlytics-ping-sent",
+      "newer_than:7d",
   );
+});
+
+test("받은 시각이 있으면 보낸 사람 위에 붙인다", () => {
+  const message = formatCrashMessage({
+    subject: "New fatal issue (io.github.teamentry.kiku)",
+    from: "firebase-noreply@google.com",
+    text: "crash",
+    receivedAt: "2026-12-11 07:30",
+  });
+  assert.match(message, /\n받은 시각: 2026-12-11 07:30 \(KST\)\n보낸 사람: firebase-noreply@google\.com$/);
+});
+
+test("Discord가 429를 주면 retry_after만큼 기다렸다 다시 보내고, 404는 바로 실패한다", () => {
+  const sleeps: number[] = [];
+  const codes = [429, 200];
+  const ctx = gs as unknown as Record<string, unknown>;
+  ctx.Utilities = { sleep: (ms: number) => sleeps.push(ms) };
+  ctx.UrlFetchApp = {
+    fetch: () => {
+      const code = codes.shift() ?? 404;
+      return { getResponseCode: () => code, getContentText: () => (code === 429 ? '{"retry_after":1.5}' : "err") };
+    },
+  };
+  gs.postToDiscord("https://example.invalid/a", "hi");
+  assert.deepEqual(sleeps, [1500]);
+  assert.throws(() => gs.postToDiscord("https://example.invalid/a", "hi"), /404/);
 });
 
 test("같은 ID를 쓰는 앱은 메일 제목에서 플랫폼을 읽는다", () => {
