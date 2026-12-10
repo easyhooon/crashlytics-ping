@@ -98,7 +98,10 @@ function runCheck() {
     var baseline = !props.getProperty(PROP_BASELINE);
     var sentIds = parseIds(props.getProperty(PROP_SENT_IDS));
     var watermark = Number(props.getProperty(PROP_WATERMARK) || 0);
-    var since = watermark ? watermark - WATERMARK_SLACK_MS : 0;
+    // 워터마크가 없으면(이전 버전에서 올라온 첫 실행) baseline 시각 이전 메일은 보지 않는다.
+    // 검색 기간이 2일에서 7일로 늘어 예전 알림이 한꺼번에 올라가지 않게.
+    var baselineAt = Date.parse(props.getProperty(PROP_BASELINE) || "") || 0;
+    var since = watermark ? watermark - WATERMARK_SLACK_MS : baselineAt;
     var threads = GmailApp.search(SEARCH_QUERY, 0, SEARCH_PAGE);
     if (threads.length === SEARCH_PAGE) console.warn("검색 결과가 " + SEARCH_PAGE + "개로 꽉 찼습니다. 오래된 스레드는 다음 실행에서 봅니다.");
 
