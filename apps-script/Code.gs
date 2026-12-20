@@ -1,8 +1,8 @@
 // Firebase Crashlytics 알림 메일 → Discord (Google Apps Script).
-// Gmail에서 APPS 표에 있는 앱(키꾸, ILoveMyTaste, RemoteScreen)의 Crashlytics 메일을 찾아
+// Gmail에서 APPS 표에 있는 앱(키꾸, ILoveMyTaste, RemoteScreen, LetterBox, Yeppi)의 Crashlytics 메일을 찾아
 // Discord 웹훅으로 보낸다. 15분 시간 트리거로 돈다.
 // Script Properties: 앱별 웹훅 DISCORD_WEBHOOK_URL_KIKU, DISCORD_WEBHOOK_URL_ILOVEMYTASTE,
-// DISCORD_WEBHOOK_URL_REMOTESCREEN(사용자가 직접 넣음). 나머지 키는 스크립트가 관리한다.
+// DISCORD_WEBHOOK_URL_REMOTESCREEN, DISCORD_WEBHOOK_URL_LETTERBOX, DISCORD_WEBHOOK_URL_YEPPI(사용자가 직접 넣음). 나머지 키는 스크립트가 관리한다.
 //
 // 이 파일은 그대로 Apps Script 편집기에 붙여 넣는다. 아래 "메시지 포맷" 부분은 Node 테스트
 // (test/message.test.ts)가 이 파일을 vm으로 읽어 검증하므로 Apps Script API를 쓰지 않는다.
@@ -19,16 +19,9 @@ var APPS = [
   ["com.sharing.screen.android", "RemoteScreen", "Android", "DISCORD_WEBHOOK_URL_REMOTESCREEN"],
   ["com.sharing.screen.app", "RemoteScreen", "iOS", "DISCORD_WEBHOOK_URL_REMOTESCREEN"],
   ["com.sharing.screen.mac", "RemoteScreen", "macOS", "DISCORD_WEBHOOK_URL_REMOTESCREEN"],
+  ["io.github.teamentry.letterbox", "LetterBox", "", "DISCORD_WEBHOOK_URL_LETTERBOX"],
+  ["com.booth.home.lgvv", "Yeppi", "", "DISCORD_WEBHOOK_URL_YEPPI"],
 ];
-/** Gmail 라벨 이름. 검색어에서는 "/"가 "-"로 바뀐다. */
-var SENT_LABEL = "crashlytics-ping/sent";
-var SEARCH_QUERY =
-  "from:firebase-noreply@google.com (" +
-  APPS.map(function (app) {
-    return '"' + app[0] + '"';
-  }).join(" OR ") +
-  ") newer_than:2d -label:crashlytics-ping-sent";
-var TRIGGER_HANDLER = "checkCrashlyticsMail";
 /** Gmail 라벨 이름. 이제 눈으로 보는 용도로만 쓰고 검색에서 빼지 않는다. */
 var SENT_LABEL = "crashlytics-ping/sent";
 var SENDER = "firebase-noreply@google.com";
