@@ -19,11 +19,13 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
   | 키꾸 | `io.github.teamentry.kiku` | Android |
   | ILoveMyTaste | `io.github.teamentry.musicstatics` | Android, iOS (메일 제목에서 읽음) |
   | RemoteScreen | `com.sharing.screen.android` / `com.sharing.screen.app` / `com.sharing.screen.mac` | Android / iOS / macOS |
+  | LetterBox | `io.github.teamentry.letterbox` | Android, iOS (메일 제목에서 읽음) |
+  | Yeppi | `com.booth.home.lgvv` | Android, iOS (메일 제목에서 읽음) |
 
 - 15분마다 Gmail을 다음 검색어로 찾습니다. `firebase-noreply@google.com`은 다른 앱 알림과 App Distribution 메일도 보내므로 `APPS`의 ID로 좁히고, 본문에 ID가 실제로 있는 메일만 보냅니다.
 
   ```text
-  from:firebase-noreply@google.com ("io.github.teamentry.kiku" OR "io.github.teamentry.musicstatics" OR "com.sharing.screen.android" OR "com.sharing.screen.app" OR "com.sharing.screen.mac") newer_than:7d
+  from:firebase-noreply@google.com ("io.github.teamentry.kiku" OR "io.github.teamentry.musicstatics" OR "com.sharing.screen.android" OR "com.sharing.screen.app" OR "com.sharing.screen.mac" OR "io.github.teamentry.letterbox" OR "com.booth.home.lgvv") newer_than:7d
   ```
 
 - 중복은 Script Properties의 메시지 ID 목록과 시간 워터마크로 막습니다. 라벨로 스레드를 검색에서 빼지 않으므로, 같은 제목 알림이 이미 처리한 스레드에 묶여도 놓치지 않습니다. 기간은 장애가 며칠 이어져도 메일을 잃지 않게 7일입니다.
@@ -59,6 +61,8 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
    | `DISCORD_WEBHOOK_URL_KIKU` | 키꾸 |
    | `DISCORD_WEBHOOK_URL_ILOVEMYTASTE` | ILoveMyTaste |
    | `DISCORD_WEBHOOK_URL_REMOTESCREEN` | RemoteScreen(Android·iOS·macOS) |
+   | `DISCORD_WEBHOOK_URL_LETTERBOX` | LetterBox |
+   | `DISCORD_WEBHOOK_URL_YEPPI` | Yeppi |
 4. 편집기 위쪽 함수 목록에서 `setup`을 고르고 **실행**합니다.
    - 처음 실행하면 권한 승인 창이 뜹니다. Gmail 읽기·라벨, 외부 요청(Discord), 트리거 관리, 실패 알림 메일 보내기 권한을 허용합니다. 예전 버전을 쓰다 이 버전으로 바꿨다면 메일 보내기 권한이 새로 생겨서 `setup`을 한 번 다시 실행해 승인해야 합니다. "Google에서 확인하지 않은 앱" 경고가 나오면 **고급** → **(안전하지 않음)으로 이동**을 누릅니다. 내가 만든 스크립트라 괜찮습니다.
    - `setup`은 `checkCrashlyticsMail`을 15분마다 부르는 시간 트리거를 설치하고, 곧바로 한 번 실행해 baseline을 잡습니다. 실행 로그에 "첫 실행(baseline)"이 보이면 끝입니다.

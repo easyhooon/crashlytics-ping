@@ -135,7 +135,8 @@ test("검색어는 APPS의 앱 메일만 7일치 찾고, 라벨로 스레드를 
   assert.equal(
     gs.SEARCH_QUERY,
     'from:firebase-noreply@google.com ("io.github.teamentry.kiku" OR "io.github.teamentry.musicstatics" OR ' +
-      '"com.sharing.screen.android" OR "com.sharing.screen.app" OR "com.sharing.screen.mac") ' +
+      '"com.sharing.screen.android" OR "com.sharing.screen.app" OR "com.sharing.screen.mac" OR ' +
+      '"io.github.teamentry.letterbox" OR "com.booth.home.lgvv") ' +
       "newer_than:7d",
   );
 });
@@ -200,6 +201,8 @@ test("앱마다 자기 웹훅 키로 보낸다", () => {
     "DISCORD_WEBHOOK_URL_KIKU",
     "DISCORD_WEBHOOK_URL_ILOVEMYTASTE",
     "DISCORD_WEBHOOK_URL_REMOTESCREEN",
+    "DISCORD_WEBHOOK_URL_LETTERBOX",
+    "DISCORD_WEBHOOK_URL_YEPPI",
   ]);
 });
 
@@ -207,15 +210,27 @@ test("웹훅 키가 빠지면 빠진 키를 모두 알리고 멈춘다", () => {
   const props = (values: Record<string, string>) => ({ getProperty: (k: string) => values[k] ?? null });
   assert.throws(
     () => gs.readWebhooks(props({ DISCORD_WEBHOOK_URL_KIKU: "https://example.invalid/a", DISCORD_WEBHOOK_URL_ILOVEMYTASTE: "  " })),
-    /DISCORD_WEBHOOK_URL_ILOVEMYTASTE, DISCORD_WEBHOOK_URL_REMOTESCREEN/,
+    /DISCORD_WEBHOOK_URL_ILOVEMYTASTE, DISCORD_WEBHOOK_URL_REMOTESCREEN, DISCORD_WEBHOOK_URL_LETTERBOX, DISCORD_WEBHOOK_URL_YEPPI/,
   );
   const webhooks = gs.readWebhooks(
     props({
       DISCORD_WEBHOOK_URL_KIKU: " https://example.invalid/a ",
       DISCORD_WEBHOOK_URL_ILOVEMYTASTE: "https://example.invalid/b",
       DISCORD_WEBHOOK_URL_REMOTESCREEN: "https://example.invalid/c",
+      DISCORD_WEBHOOK_URL_LETTERBOX: "https://example.invalid/d",
+      DISCORD_WEBHOOK_URL_YEPPI: "https://example.invalid/e",
     }),
   );
   assert.equal(webhooks.DISCORD_WEBHOOK_URL_KIKU, "https://example.invalid/a");
   assert.equal(webhooks.DISCORD_WEBHOOK_URL_REMOTESCREEN, "https://example.invalid/c");
+});
+
+test("LetterBox·Yeppi 메일은 자기 웹훅으로, 플랫폼은 제목에서 읽는다", () => {
+  const from = "firebase-noreply@google.com";
+  const letterbox = { subject: "새로운 치명적 문제 - Android io.github.teamentry.letterbox", from, text: "x" };
+  assert.equal(gs.findMailApp(letterbox)?.[3], "DISCORD_WEBHOOK_URL_LETTERBOX");
+  assert.match(formatCrashMessage(letterbox), /^\[LetterBox · Android\] 💥 Crashlytics 알림\n/);
+  const yeppi = { subject: "2026-12-19 동안 발생 빈도가 높아진 안정성 문제 - iOS com.booth.home.lgvv", from, text: "x" };
+  assert.equal(gs.findMailApp(yeppi)?.[3], "DISCORD_WEBHOOK_URL_YEPPI");
+  assert.match(formatCrashMessage(yeppi), /^\[Yeppi · iOS\] 💥 Crashlytics 알림\n/);
 });
