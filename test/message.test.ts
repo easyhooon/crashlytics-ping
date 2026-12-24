@@ -111,7 +111,7 @@ test("긴 본문은 Discord 길이 제한 안으로 자른다", () => {
 
 test("Discord 페이로드는 아무도 멘션하지 않는다", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(gs.buildDiscordPayload("@everyone"))), {
-    content: "@everyone",
+    embeds: [{ title: "@everyone", color: 0x95a5a6 }],
     allowed_mentions: { parse: [] },
   });
 });
@@ -233,4 +233,22 @@ test("LetterBox·Yeppi 메일은 자기 웹훅으로, 플랫폼은 제목에서 
   const yeppi = { subject: "2026-12-19 동안 발생 빈도가 높아진 안정성 문제 - iOS com.booth.home.lgvv", from, text: "x" };
   assert.equal(gs.findMailApp(yeppi)?.[3], "DISCORD_WEBHOOK_URL_YEPPI");
   assert.match(formatCrashMessage(yeppi), /^\[Yeppi · iOS\] 💥 Crashlytics 알림\n/);
+});
+
+
+test("Crashlytics Embed retains every existing detail and links exact console URL", () => {
+  const mail = {
+    subject: "새로운 치명적 문제 - Android io.github.teamentry.kiku",
+    from: "firebase-noreply@google.com",
+    text: "MainActivity.onCreate\njava.lang.IllegalStateException\n1.0.0 (4) 장애 7건\nhttps://console.firebase.google.com/project/test/crashlytics/issues/abc",
+    receivedAt: "2026-12-24 08:00",
+  };
+  const original = gs.formatCrashMessage(mail);
+  const payload = JSON.parse(JSON.stringify(gs.buildDiscordPayload(original)));
+  assert.equal(payload.embeds.length, 1);
+  const card = payload.embeds[0];
+  assert.equal(card.color, 0xe74c3c);
+  assert.equal(card.url, "https://console.firebase.google.com/project/test/crashlytics/issues/abc");
+  assert.equal(card.title + "\n" + card.description, original);
+  assert.deepEqual(payload.allowed_mentions, { parse: [] });
 });

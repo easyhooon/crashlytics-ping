@@ -1,0 +1,18 @@
+[
+  {
+    "before": "[키꾸 · Android] 💥 Crashlytics 알림\n새로운 치명적 문제 - Android io.github.teamentry.kiku\n\nMainActivity.onCreate\njava.lang.IllegalStateException\n버전 1.0.0 (4) 장애 7건 사용자 3명\n\n콘솔: https://console.firebase.google.com/project/synthetic/crashlytics/issues/example\n받은 시각: 2026-12-24 08:00 (KST)\n보낸 사람: firebase-noreply@google.com",
+    "after": {
+      "embeds": [
+        {
+          "title": "[키꾸 · Android] 💥 Crashlytics 알림",
+          "color": 15158332,
+          "description": "새로운 치명적 문제 - Android io.github.teamentry.kiku\n\nMainActivity.onCreate\njava.lang.IllegalStateException\n버전 1.0.0 (4) 장애 7건 사용자 3명\n\n콘솔: https://console.firebase.google.com/project/synthetic/crashlytics/issues/example\n받은 시각: 2026-12-24 08:00 (KST)\n보낸 사람: firebase-noreply@google.com",
+          "url": "https://console.firebase.google.com/project/synthetic/crashlytics/issues/example"
+        }
+      ],
+      "allowed_mentions": {
+        "parse": []
+      }
+    }
+  }
+]

@@ -286,7 +286,25 @@ function formatCrashMessage(mail) {
 }
 
 function buildDiscordPayload(content) {
-  return { content: content, allowed_mentions: { parse: [] } };
+  // The existing formatter already limits content to 2000 characters.
+  // Move only the heading, never remove the issue details, console URL or mail metadata.
+  var lines = content.split("\n");
+  var title = lines.shift() || "Crashlytics 알림";
+  var description = lines.join("\n");
+  if (title.length > 256) {
+    description = title + (description ? "\n" + description : "");
+    title = "Crashlytics 알림";
+  }
+  var subject = lines[0] || "";
+  var color = /치명적|fatal/i.test(subject) ? 0xe74c3c
+    : /빈도|증가|velocity|regress/i.test(subject) ? 0xf1c40f : 0x95a5a6;
+  var card = { title: title, color: color };
+  if (description) card.description = description;
+  var consoleLine = lines.find(function (line) {
+    return /^콘솔: https:\/\/console\.firebase\.google\.com\//.test(line);
+  });
+  if (consoleLine) card.url = consoleLine.slice("콘솔: ".length);
+  return { embeds: [card], allowed_mentions: { parse: [] } };
 }
 
 /** APPS의 ID가 제목·본문·HTML 중 한 곳에라도 있는 메일만 보낸다. */
