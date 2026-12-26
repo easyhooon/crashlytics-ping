@@ -246,7 +246,7 @@ test("LetterBox·Yeppi 메일은 자기 웹훅으로, 플랫폼은 제목에서 
 });
 
 
-test("새로운 ANR 이메일은 단일 주황 카드로 보내고 기존 웹훅 아이콘을 변경하지 않는다", () => {
+test("새로운 ANR 이메일은 단일 빨간 카드로 보내고 기존 웹훅 아이콘을 변경하지 않는다", () => {
   const card = formatCrashMessage({
     subject: "새로운 ANR 문제 - Native method - android.os... - Android io.github.teamentry.kiku 1.3.0",
     from: "firebase-noreply@google.com",
@@ -255,7 +255,7 @@ test("새로운 ANR 이메일은 단일 주황 카드로 보내고 기존 웹훅
   });
   const payload = JSON.parse(JSON.stringify(gs.buildDiscordPayload(card)));
   assert.equal(payload.embeds.length, 1);
-  assert.equal(card.color, 0xf59e0b);
+  assert.equal(card.color, 0xdc2626);
   assert.match(card.description, /Root cause for this ANR is unknown/);
   assert.deepEqual(Object.keys(payload).sort(), ["allowed_mentions", "embeds"]);
   assert.deepEqual(payload.allowed_mentions, { parse: [] });

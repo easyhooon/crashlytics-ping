@@ -265,7 +265,7 @@ var FOOTER_MARKERS = ["Firebase 프로젝트와 관련하여", "You received thi
 
 /** 색상은 알림 제목에서 실제로 확인되는 유형에만 부여한다. */
 function crashColor(subject) {
-  if (/\bANR\b|응답하지 않/i.test(subject)) return 0xf59e0b;
+  if (/\bANR\b|응답하지 않/i.test(subject)) return 0xdc2626;
   if (/non[- ]?fatal|치명적이지 않|비치명적/i.test(subject)) return 0x64748b;
   if (/fatal|치명적/i.test(subject)) return 0xdc2626;
   if (/velocity|발생 빈도|급증|regression|회귀/i.test(subject)) return 0xf59e0b;
