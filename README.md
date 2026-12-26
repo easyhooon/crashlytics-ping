@@ -35,18 +35,15 @@ Crashlytics ──메일──> Gmail <──15분마다 검색── Apps Scrip
 
 ## 알림 모양
 
-```text
-[앱 · 플랫폼] 💥 Crashlytics 알림
-<메일 제목>
+Discord의 앱별 기존 웹훅 이름·아이콘은 그대로 유지하고, 알림은 한 장의 embed 카드로 보냅니다.
 
-<메일 본문 요약: [image: …] 줄, 링크만 있는 줄, 꼬리말은 걷어 냄, 1200자까지>
+- 상단: 앱 · 플랫폼 — Crashlytics
+- 제목: Crashlytics 메일 제목 (Firebase 콘솔 링크가 있으면 제목에서 바로 열기)
+- 본문: 핵심 메일 요약 (이미지 줄·단독 링크·꼬리말·반복 헤더 제거, 최대 1200자)
+- 하단: 받은 시각(KST) · 보낸 사람
+- 치명적 문제는 빨간색, ANR/급증/회귀는 주황색, 그 외는 중립색입니다.
 
-콘솔: https://console.firebase.google.com/...
-받은 시각: 2026-12-11 07:30 (KST)
-보낸 사람: firebase-noreply@google.com
-```
-
-전체는 Discord 제한인 2000자 안으로 자르고, `allowed_mentions: { parse: [] }`로 보내 본문에 `@everyone`이 있어도 아무도 멘션하지 않습니다.
+`allowed_mentions: { parse: [] }`로 보내며 테스트 알림도 실제 장애와 구분된 카드입니다. 앱별 라우팅·트리거·기존 baseline과 중복 방지 상태는 바꾸지 않습니다.
 
 ## 설정
 

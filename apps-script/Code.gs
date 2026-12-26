@@ -255,38 +255,60 @@ function rememberId(ids, id) {
 
 // ───────────────────────── 메시지 포맷 (Node 테스트 대상) ─────────────────────────
 
-/** Discord는 2000자를 넘는 메시지를 400으로 거절한다. */
-var DISCORD_MAX_LENGTH = 2000;
-var BODY_MAX_LENGTH = 1200;
+/** Discord embed의 각 필드를 제한하여 긴 알림에서도 카드 전송이 실패하지 않도록 한다. */
+var EMBED_TITLE_MAX_LENGTH = 256;
+var EMBED_DESCRIPTION_MAX_LENGTH = 1200;
+var EMBED_FOOTER_MAX_LENGTH = 256;
 
 /** Crashlytics 메일 아래쪽 안내문. 이 줄부터는 알림과 상관없어 버린다. */
 var FOOTER_MARKERS = ["Firebase 프로젝트와 관련하여", "You received this", "This email was sent"];
 
-/** mail: { subject, from, text?, html?, receivedAt? } */
+/** 색상은 알림 제목에서 실제로 확인되는 유형에만 부여한다. */
+function crashColor(subject) {
+  if (/\bANR\b|응답하지 않/i.test(subject)) return 0xf59e0b;
+  if (/non[- ]?fatal|치명적이지 않|비치명적/i.test(subject)) return 0x64748b;
+  if (/fatal|치명적/i.test(subject)) return 0xdc2626;
+  if (/velocity|발생 빈도|급증|regression|회귀/i.test(subject)) return 0xf59e0b;
+  return 0x64748b;
+}
+
+/** mail: { subject, from, text?, html?, receivedAt? }; 카드 하나만 반환한다. */
 function formatCrashMessage(mail) {
   var body = mail.text && mail.text.trim() ? mail.text : htmlToText(mail.html || "");
-  var haystack = mail.subject + "\n" + body;
-  var app = findApp(haystack);
-  var platform = app ? detectPlatform(mail.subject) || app[2] : "";
-  var title = app
-    ? "[" + app[1] + (platform ? " · " + platform : "") + "] 💥 Crashlytics 알림"
-    : "[Crashlytics] 💥 알림 메일";
+  var subject = (mail.subject || "").trim() || "(제목 없음)";
+  var haystack = subject + "\n" + body;
+  var app = findMailApp(mail);
+  var platform = app ? detectPlatform(subject) || app[2] : "";
+  var heading = app
+    ? app[1] + (platform ? " · " + platform : "") + " — Crashlytics"
+    : "Crashlytics";
   // HTML 메일은 링크가 href에만 있으므로 태그를 걷기 전 원문에서도 찾는다.
   var urlMatch = (haystack + "\n" + (mail.html || "")).match(
     /https:\/\/console\.firebase\.google\.com\/[^\s"'<>)\]]+/
   );
   var consoleUrl = urlMatch ? urlMatch[0].replace(/&amp;/g, "&") : "";
-
-  var lines = [title, mail.subject.trim() || "(제목 없음)", ""];
-  lines.push(truncate(summarize(body), BODY_MAX_LENGTH) || "(본문 없음)");
-  if (consoleUrl) lines.push("", "콘솔: " + consoleUrl);
-  if (mail.receivedAt) lines.push("받은 시각: " + mail.receivedAt + " (KST)");
-  lines.push("보낸 사람: " + (mail.from || "알 수 없음"));
-  return truncate(lines.join("\n"), DISCORD_MAX_LENGTH);
+  var description = summarize(body).split("\n").filter(function (line) {
+    return line.trim() !== "Firebase" && line.trim() !== subject;
+  }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  var footer = (mail.receivedAt ? mail.receivedAt + " (KST) · " : "") + (mail.from || "알 수 없음");
+  var embed = {
+    author: { name: truncate(heading, EMBED_TITLE_MAX_LENGTH) },
+    title: truncate(subject, EMBED_TITLE_MAX_LENGTH),
+    description: truncate(description || "(본문 없음)", EMBED_DESCRIPTION_MAX_LENGTH),
+    color: crashColor(subject),
+    footer: { text: truncate(footer, EMBED_FOOTER_MAX_LENGTH) },
+  };
+  // 알림 제목을 눌러 Firebase 원문으로 바로 이동한다. 임의 외부 URL은 카드 URL로 사용하지 않는다.
+  if (consoleUrl && consoleUrl.length <= 2048) embed.url = consoleUrl;
+  return embed;
 }
 
-function buildDiscordPayload(content) {
-  return { content: content, allowed_mentions: { parse: [] } };
+function buildDiscordPayload(embed) {
+  // 명시적으로 실행하는 테스트 알림 역시 카드로 보이지만 실제 장애로 표시하지 않는다.
+  if (typeof embed === "string") {
+    embed = { title: "Crashlytics 연결 테스트", description: truncate(embed, EMBED_DESCRIPTION_MAX_LENGTH), color: 0x64748b };
+  }
+  return { embeds: [embed], allowed_mentions: { parse: [] } };
 }
 
 /** APPS의 ID가 제목·본문·HTML 중 한 곳에라도 있는 메일만 보낸다. */
