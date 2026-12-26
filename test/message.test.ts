@@ -11,21 +11,30 @@ interface CrashMail {
   html?: string;
   receivedAt?: string;
 }
+interface Card {
+  author?: { name: string };
+  title: string;
+  description: string;
+  color: number;
+  footer?: { text: string };
+  url?: string;
+}
 interface CodeGs {
-  formatCrashMessage(mail: CrashMail): string;
-  buildDiscordPayload(content: string): unknown;
+  formatCrashMessage(mail: CrashMail): Card;
+  buildDiscordPayload(content: Card | string): { embeds: Card[]; allowed_mentions: { parse: string[] } };
   isTargetMail(mail: CrashMail): boolean;
   findMailApp(mail: CrashMail): [string, string, string, string] | null;
   webhookKeys(): string[];
   readWebhooks(props: { getProperty(key: string): string | null }): Record<string, string>;
   extractAddress(from: string): string;
-  postToDiscord(webhook: string, content: string): void;
+  postToDiscord(webhook: string, content: Card | string): void;
   SEARCH_QUERY: string;
-  DISCORD_MAX_LENGTH: number;
+  EMBED_TITLE_MAX_LENGTH: number;
+  EMBED_DESCRIPTION_MAX_LENGTH: number;
 }
 const gs = vm.createContext({}) as unknown as CodeGs;
 vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), gs as unknown as vm.Context);
-const { formatCrashMessage, DISCORD_MAX_LENGTH } = gs;
+const { formatCrashMessage, EMBED_TITLE_MAX_LENGTH, EMBED_DESCRIPTION_MAX_LENGTH } = gs;
 
 test("키꾸 Android 메일에 앱 제목과 콘솔 링크를 붙인다", () => {
   const message = formatCrashMessage({
@@ -42,13 +51,12 @@ test("키꾸 Android 메일에 앱 제목과 콘솔 링크를 붙인다", () => 
       "View issue: https://console.firebase.google.com/project/kiku/crashlytics/app/android:io.github.teamentry.kiku/issues/abc",
     ].join("\n"),
   });
-  const lines = message.split("\n");
-  assert.equal(lines[0], "[키꾸 · Android] 💥 Crashlytics 알림");
-  assert.equal(lines[1], "New fatal issue in Kiku (io.github.teamentry.kiku)");
-  assert.doesNotMatch(message, /tracking/);
-  assert.doesNotMatch(message, /\n{3,}/);
-  assert.match(message, /\n콘솔: https:\/\/console\.firebase\.google\.com\/project\/kiku\/crashlytics\/app\/android:io\.github\.teamentry\.kiku\/issues\/abc\n/);
-  assert.match(message, /보낸 사람: firebase-noreply@google\.com$/);
+  assert.equal(message.author?.name, "키꾸 · Android — Crashlytics");
+  assert.equal(message.title, "New fatal issue in Kiku (io.github.teamentry.kiku)");
+  assert.equal(message.color, 0xdc2626);
+  assert.doesNotMatch(message.description, /tracking|\n{3,}/);
+  assert.equal(message.url, "https://console.firebase.google.com/project/kiku/crashlytics/app/android:io.github.teamentry.kiku/issues/abc");
+  assert.equal(message.footer?.text, "firebase-noreply@google.com");
 });
 
 test("실제 Crashlytics 급증 메일 형식에서 이미지 줄과 꼬리말을 걷어 낸다", () => {
@@ -75,11 +83,12 @@ test("실제 Crashlytics 급증 메일 형식에서 이미지 줄과 꼬리말�
       "<https://console.firebase.google.com/project/kiku/settings/alerts>",
     ].join("\n"),
   });
-  assert.match(message, /^\[키꾸 · Android\] 💥 Crashlytics 알림\n/);
-  assert.match(message, /\n키꾸•io\.github\.teamentry\.kiku\n/);
-  assert.match(message, /장애 18건사용자 5명/);
-  assert.doesNotMatch(message, /\[image:|발송된|알림 설정/);
-  assert.match(message, /\n콘솔: https:\/\/console\.firebase\.google\.com\/project\/kiku\/crashlytics\/app\/android:io\.github\.teamentry\.kiku\/issues\/abc\?time=7d\n/);
+  assert.equal(message.author?.name, "키꾸 · Android — Crashlytics");
+  assert.match(message.description, /키꾸•io\.github\.teamentry\.kiku/);
+  assert.match(message.description, /장애 18건사용자 5명/);
+  assert.doesNotMatch(message.description, /\[image:|발송된|알림 설정/);
+  assert.equal(message.url, "https://console.firebase.google.com/project/kiku/crashlytics/app/android:io.github.teamentry.kiku/issues/abc?time=7d");
+  assert.equal(message.color, 0xf59e0b);
 });
 
 test("모르는 앱 메일은 일반 제목으로 본문을 그대로 올린다", () => {
@@ -88,8 +97,8 @@ test("모르는 앱 메일은 일반 제목으로 본문을 그대로 올린다"
     from: "forwarding-noreply@google.com",
     text: "확인 코드: 123456789",
   });
-  assert.match(message, /^\[Crashlytics\] 💥 알림 메일\n/);
-  assert.match(message, /확인 코드: 123456789/);
+  assert.equal(message.author?.name, "Crashlytics");
+  assert.match(message.description, /확인 코드: 123456789/);
 });
 
 test("텍스트 본문이 없으면 HTML에서 글자만 뽑는다", () => {
@@ -98,20 +107,21 @@ test("텍스트 본문이 없으면 HTML에서 글자만 뽑는다", () => {
     from: "firebase-noreply@google.com",
     html: "<style>p{}</style><p>Crash &amp; burn</p><a href=\"https://console.firebase.google.com/x\">open</a>",
   });
-  assert.match(message, /Crash & burn/);
-  assert.doesNotMatch(message, /<p>|p\{\}/);
-  assert.match(message, /콘솔: https:\/\/console\.firebase\.google\.com\/x/);
+  assert.match(message.description, /Crash & burn/);
+  assert.doesNotMatch(message.description, /<p>|p\{\}/);
+  assert.equal(message.url, "https://console.firebase.google.com/x");
 });
 
 test("긴 본문은 Discord 길이 제한 안으로 자른다", () => {
-  const message = formatCrashMessage({ subject: "s", from: "a@google.com", text: "가".repeat(5000) });
-  assert.ok(message.length <= DISCORD_MAX_LENGTH);
-  assert.match(message, /… \(이하 생략\)/);
+  const message = formatCrashMessage({ subject: "가".repeat(500), from: "a@google.com", text: "가".repeat(5000) });
+  assert.ok(message.title.length <= EMBED_TITLE_MAX_LENGTH);
+  assert.ok(message.description.length <= EMBED_DESCRIPTION_MAX_LENGTH);
+  assert.match(message.description, /… \(이하 생략\)/);
 });
 
 test("Discord 페이로드는 아무도 멘션하지 않는다", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(gs.buildDiscordPayload("@everyone"))), {
-    content: "@everyone",
+    embeds: [{ title: "Crashlytics 연결 테스트", description: "@everyone", color: 0x64748b }],
     allowed_mentions: { parse: [] },
   });
 });
@@ -148,7 +158,7 @@ test("받은 시각이 있으면 보낸 사람 위에 붙인다", () => {
     text: "crash",
     receivedAt: "2026-12-11 07:30",
   });
-  assert.match(message, /\n받은 시각: 2026-12-11 07:30 \(KST\)\n보낸 사람: firebase-noreply@google\.com$/);
+  assert.equal(message.footer?.text, "2026-12-11 07:30 (KST) · firebase-noreply@google.com");
 });
 
 test("Discord가 429를 주면 retry_after만큼 기다렸다 다시 보내고, 404는 바로 실패한다", () => {
@@ -174,11 +184,11 @@ test("같은 ID를 쓰는 앱은 메일 제목에서 플랫폼을 읽는다", ()
     from,
     text: "x",
   });
-  assert.match(android, /^\[ILoveMyTaste · Android\] 💥 Crashlytics 알림\n/);
+  assert.equal(android.author?.name, "ILoveMyTaste · Android — Crashlytics");
   const ios = formatCrashMessage({ subject: "새로운 치명적 문제 - iOS io.github.teamentry.musicstatics", from, text: "x" });
-  assert.match(ios, /^\[ILoveMyTaste · iOS\] 💥 Crashlytics 알림\n/);
+  assert.equal(ios.author?.name, "ILoveMyTaste · iOS — Crashlytics");
   const unknown = formatCrashMessage({ subject: "알림", from, text: "io.github.teamentry.musicstatics" });
-  assert.match(unknown, /^\[ILoveMyTaste\] 💥 Crashlytics 알림\n/);
+  assert.equal(unknown.author?.name, "ILoveMyTaste — Crashlytics");
 });
 
 test("플랫폼이 제목에 없으면 앱의 기본 플랫폼을 쓴다", () => {
@@ -187,7 +197,7 @@ test("플랫폼이 제목에 없으면 앱의 기본 플랫폼을 쓴다", () =>
     from: "firebase-noreply@google.com",
     text: "com.sharing.screen.mac",
   });
-  assert.match(message, /^\[RemoteScreen · macOS\] 💥 Crashlytics 알림\n/);
+  assert.equal(message.author?.name, "RemoteScreen · macOS — Crashlytics");
 });
 
 test("앱마다 자기 웹훅 키로 보낸다", () => {
@@ -229,8 +239,48 @@ test("LetterBox·Yeppi 메일은 자기 웹훅으로, 플랫폼은 제목에서 
   const from = "firebase-noreply@google.com";
   const letterbox = { subject: "새로운 치명적 문제 - Android io.github.teamentry.letterbox", from, text: "x" };
   assert.equal(gs.findMailApp(letterbox)?.[3], "DISCORD_WEBHOOK_URL_LETTERBOX");
-  assert.match(formatCrashMessage(letterbox), /^\[LetterBox · Android\] 💥 Crashlytics 알림\n/);
+  assert.equal(formatCrashMessage(letterbox).author?.name, "LetterBox · Android — Crashlytics");
   const yeppi = { subject: "2026-12-19 동안 발생 빈도가 높아진 안정성 문제 - iOS com.booth.home.lgvv", from, text: "x" };
   assert.equal(gs.findMailApp(yeppi)?.[3], "DISCORD_WEBHOOK_URL_YEPPI");
-  assert.match(formatCrashMessage(yeppi), /^\[Yeppi · iOS\] 💥 Crashlytics 알림\n/);
+  assert.equal(formatCrashMessage(yeppi).author?.name, "Yeppi · iOS — Crashlytics");
+});
+
+
+test("새로운 ANR 이메일은 단일 빨간 카드로 보내고 기존 웹훅 아이콘을 변경하지 않는다", () => {
+  const card = formatCrashMessage({
+    subject: "새로운 ANR 문제 - Native method - android.os... - Android io.github.teamentry.kiku 1.3.0",
+    from: "firebase-noreply@google.com",
+    text: "새로운 ANR 문제\nFirebase\nNative method - android.os.MessageQueue.nativePollOnce\nRoot cause for this ANR is unknown",
+    receivedAt: "2026-12-26 14:30",
+  });
+  const payload = JSON.parse(JSON.stringify(gs.buildDiscordPayload(card)));
+  assert.equal(payload.embeds.length, 1);
+  assert.equal(card.color, 0xdc2626);
+  assert.match(card.description, /Root cause for this ANR is unknown/);
+  assert.deepEqual(Object.keys(payload).sort(), ["allowed_mentions", "embeds"]);
+  assert.deepEqual(payload.allowed_mentions, { parse: [] });
+});
+
+test("HTML에서만 앱 ID를 찾은 알림도 앱 제목이 맞고 임의 링크는 제목 링크가 되지 않는다", () => {
+  const card = formatCrashMessage({ subject: "New non-fatal issue - iOS", from: "firebase-noreply@google.com", html: '<a href="https://example.invalid/io.github.teamentry.letterbox">open</a>' });
+  assert.equal(card.author?.name, "LetterBox · iOS — Crashlytics");
+  assert.equal(card.color, 0x64748b);
+  assert.equal(card.url, undefined);
+});
+
+test("실제 전송 함수는 Crashlytics embed를 JSON 한 장으로 보내고 상태 변경 없이 재시도한다", () => {
+  const actual: unknown[] = [];
+  const codes = [429, 204];
+  const ctx = gs as unknown as Record<string, unknown>;
+  ctx.Utilities = { sleep: () => {} };
+  ctx.UrlFetchApp = { fetch: (_url: string, options: { payload: string }) => {
+    actual.push(JSON.parse(options.payload));
+    const code = codes.shift() ?? 500;
+    return { getResponseCode: () => code, getContentText: () => '{"retry_after":0.1}' };
+  } };
+  const card = formatCrashMessage({ subject: "New ANR - Android io.github.teamentry.kiku", from: "firebase-noreply@google.com", text: "synthetic" });
+  gs.postToDiscord("https://example.invalid/webhook", card);
+  assert.equal(actual.length, 2);
+  assert.deepEqual(actual[0], actual[1]);
+  assert.deepEqual(actual[0], JSON.parse(JSON.stringify({ embeds: [card], allowed_mentions: { parse: [] } })));
 });
